@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory BI Web Portal — Live SQL Server & Power BI Cloud (Nhóm 16)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="./vendor/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="sidebar">
+    <div class="brand-box">
+      <div class="brand-logo">BI</div>
+      <div>
+        <div class="brand-title">Inventory BI Portal</div>
+        <div class="brand-sub">Nhóm 16 · Lớp 174931 · SQL Live</div>
+      </div>
+    </div>
+
+    <div class="nav-group-label">Dashboard Live (SQL Server)</div>
+    <nav class="nav-list">
+      <button class="nav-btn active" data-page="overview">
+        <span>00. Tổng quan kinh doanh</span>
+      </button>
+      <button class="nav-btn" data-page="bi01">
+        <span>01. Tình hình tồn kho</span>
+        <span class="nav-pill">BI01</span>
+      </button>
+      <button class="nav-btn" data-page="bi02">
+        <span>02. Tình hình bán hàng</span>
+        <span class="nav-pill">BI02</span>
+      </button>
+      <button class="nav-btn" data-page="bi03">
+        <span>03. Mua hàng &amp; NCC</span>
+        <span class="nav-pill">BI03</span>
+      </button>
+      <button class="nav-btn" data-page="bi04">
+        <span>04. Kế hoạch bổ sung</span>
+        <span class="nav-pill">BI04</span>
+      </button>
+    </nav>
+
+    <div class="nav-group-label">Web Cloud &amp; Cập nhật liên tục</div>
+    <nav class="nav-list">
+      <button class="nav-btn" data-page="live">
+        <span>Luồng cập nhật Live</span>
+        <span class="nav-pill live-pill" id="navLiveCount">0</span>
+      </button>
+      <button class="nav-btn" data-page="pbi">
+        <span>Power BI Cloud &amp; Gateway</span>
+        <span class="nav-pill">Embed</span>
+      </button>
+    </nav>
+
+    <div class="nav-group-label">Bộ lọc OLAP đồng bộ</div>
+    <div class="slicer-card">
+      <div>
+        <label for="fltStore">Cửa hàng (80 điểm bán)</label>
+        <select id="fltStore"><option value="">Tất cả 80 cửa hàng</option></select>
+      </div>
+      <div>
+        <label for="fltMonth">Tháng (Trang Tổng quan)</label>
+        <select id="fltMonth"><option value="">Cả năm 2016 (12 tháng)</option></select>
+      </div>
+      <div>
+        <label for="fltClass">Phân loại đồ uống</label>
+        <select id="fltClass">
+          <option value="">Tất cả (Mã 1 &amp; Mã 2)</option>
+          <option value="1">Mã 1 (Rượu mạnh / Spirits)</option>
+          <option value="2">Mã 2 (Rượu vang / Wine)</option>
+        </select>
+      </div>
+      <div>
+        <label for="fltScope">Phạm vi cửa hàng</label>
+        <select id="fltScope">
+          <option value="all">Toàn chuỗi (80 cửa hàng)</option>
+          <option value="78">78 cửa hàng bán đủ năm</option>
+          <option value="edge">2 cửa hàng thiếu kỳ (#46, #81)</option>
+        </select>
+      </div>
+      <button class="btn-clear-filters" id="btnResetFilters">↺ Xóa toàn bộ bộ lọc</button>
+    </div>
+
+    <div class="sidebar-footer">
+      <div><strong>CSDL:</strong> localhost\InventoryDW</div>
+      <div><strong>Phiên bản:</strong> <span id="sbVersion">V1 · PUBLISHED</span></div>
+      <div><strong>Đồng bộ:</strong> <span id="sbLastCheck">--:--:--</span></div>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN ==================== -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="pageTitle">Tổng quan kinh doanh</h1>
+        <p id="pageSubtitle">Toàn cảnh Doanh thu · Tồn kho · Chuỗi cung ứng kết nối trực tiếp SQL Server 2022</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="live-badge" id="liveBadge" title="Tự động kiểm tra dữ liệu mới từ SQL Server mỗi 1,5 giây qua SSE">
+          <span class="live-dot"></span>
+          <span id="liveBadgeText">LIVE · SQL Server</span>
+        </div>
+        <button class="btn btn-emerald btn-sm" id="btnQuickStream">▶ Bật luồng cập nhật liên tục</button>
+        <button class="btn btn-sm" id="btnManualSync" title="Nạp lại toàn bộ từ các View [mart] trên SQL Server">⟳ Đồng bộ DW</button>
+      </div>
+    </header>
+
+    <div class="live-banner" id="liveBanner">
+      <span id="liveBannerText">Đang có giao dịch mới từ luồng cập nhật liên tục (SQL Server web.Live_Event_Stream).</span>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-sm" onclick="switchPage('live')">Xem luồng Live</button>
+        <button class="btn btn-danger btn-sm" id="btnBannerReset">↺ Hoàn tác về dữ liệu gốc 2016</button>
+      </div>
+    </div>
+
+    <main class="content">
+      <!-- ==================== PAGE 00: OVERVIEW ==================== -->
+      <section id="sec-overview" class="page-section">
+        <div class="kpi-grid" id="ovKpis"></div>
+
+        <div class="grid-12">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Lượng nhập kho và lượng bán theo 12 tháng</div>
+                <div class="card-sub">So sánh nhịp bổ sung đầu vào và tốc độ tiêu thụ đầu ra trên dữ liệu SQL Server</div>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chOvMonthly"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Cơ cấu doanh thu theo phân loại hàng</div>
+                <div class="card-sub">Giữ nguyên 2 mã phân loại nguồn (Mã 1 &amp; Mã 2)</div>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chOvClass"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Top 10 Cửa hàng có doanh thu cao nhất</div>
+                <div class="card-sub">Bấm trực tiếp vào bất kỳ dòng nào để mở Drill-through chi tiết (DT01)</div>
+              </div>
+            </div>
+            <div class="table-wrap" id="tblOvStores"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Top 10 Mặt hàng có doanh thu cao nhất</div>
+                <div class="card-sub">Bấm vào mặt hàng để xem lịch sử 12 tháng và các mã tồn kho gốc (InventoryId)</div>
+              </div>
+            </div>
+            <div class="table-wrap" id="tblOvBrands"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Phạm vi cặp Cửa hàng – Mặt hàng đủ điều kiện phân tích tồn kho</div>
+                <div class="card-sub">Tách bạch 219.501 cặp đủ điều kiện khỏi các trường hợp thiếu kỳ / xung đột quy cách</div>
+              </div>
+            </div>
+            <div class="chart-wrap sm"><canvas id="chOvElig"></canvas></div>
+          </div>
+
+          <div class="story-grid" style="grid-template-columns:1fr;align-content:start;">
+            <div class="story-card">
+              <div class="story-tag">KẾT QUẢ CHÍNH</div>
+              <div class="story-text" id="ovStory1">Đang tải dữ liệu trực tiếp từ SQL Server InventoryDW...</div>
+            </div>
+            <div class="story-card teal">
+              <div class="story-tag">KIẾN TRÚC CẬP NHẬT LIÊN TỤC</div>
+              <div class="story-text">Trang Web đọc trực tiếp từ SQL Server qua API &amp; kết nối SSE (1,5 giây/lần). Khi có đơn bán hoặc phiếu nhập mới đổ vào SQL, số liệu tự động nhảy ngay mà không cần tải lại trang.</div>
+            </div>
+            <div class="story-card amber">
+              <div class="story-tag">LƯU Ý PHẠM VI DỮ LIỆU</div>
+              <div class="story-text">Số dư tồn là tồn trên sổ sách (chưa có biên bản kiểm kê vật lý), đơn vị tiền theo số gốc CSV (không tự gắn mã tiền tệ), không dùng bảng giá 2017 làm giá vốn 2016.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 01: BI01 INVENTORY ==================== -->
+      <section id="sec-bi01" class="page-section hidden">
+        <div class="kpi-grid" id="bi01Kpis"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Diễn biến tồn kho sổ sách 366 ngày — Hỗ trợ Drill-down (Quý → Tháng → Ngày)</div>
+              <div class="card-sub">Bấm chọn cấp thời gian hoặc nhấp trực tiếp vào một cột Quý / Tháng để khoan sâu xuống từng ngày</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <span class="breadcrumb" id="bi01Breadcrumb">Cấp: Theo Tháng (12 tháng 2016)</span>
+              <div class="pill-bar" id="bi01DrillBar">
+                <button class="pill-tab" data-drill="quarter">Quý</button>
+                <button class="pill-tab active" data-drill="month">Tháng</button>
+                <button class="pill-tab" data-drill="day">Ngày (T12)</button>
+              </div>
+            </div>
+          </div>
+          <div class="chart-wrap tall"><canvas id="chBi01Book"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Bảng đối chiếu cân bằng tồn kho theo 80 cửa hàng (Đầu kỳ + Nhập − Bán = Cuối kỳ)</div>
+              <div class="card-sub">Bấm vào một cửa hàng để mở ngay trang tra cứu chi tiết từng mã tồn kho (Drill-through DT01)</div>
+            </div>
+          </div>
+          <div class="table-wrap" id="tblBi01Stores"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 02: BI02 SALES + TREND & FORECAST ==================== -->
+      <section id="sec-bi02" class="page-section hidden">
+        <div class="kpi-grid cols-4" id="bi02Kpis"></div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Phân tích Xu thế (OLS Trend), Trung bình trượt (MA3) &amp; Dự báo Q1/2017 (Khoảng tin cậy 95%)</div>
+              <div class="card-sub">Hỗ trợ chuyển đổi Doanh thu ↔ Sản lượng và Drill-down cấp Quý → Tháng → Thứ trong tuần</div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;">
+              <div class="pill-bar" id="bi02MetricBar">
+                <button class="pill-tab active" data-metric="rev">Doanh thu</button>
+                <button class="pill-tab" data-metric="qty">Sản lượng bán</button>
+              </div>
+              <div class="pill-bar" id="bi02DrillBar">
+                <button class="pill-tab" data-drill="quarter">Quý</button>
+                <button class="pill-tab active" data-drill="month">Tháng + Dự báo</button>
+                <button class="pill-tab" data-drill="weekday">7 Thứ trong tuần</button>
+              </div>
+            </div>
+          </div>
+          <div class="chart-wrap tall"><canvas id="chBi02Trend"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Danh sách cảnh báo cặp Cửa hàng – Mặt hàng có tồn ước đủ bán dưới 15 ngày (Nhịp Quý 4)</div>
+              <div class="card-sub">Bấm vào dòng để mở Drill-through DT01 kiểm tra lịch sử 12 tháng &amp; mã tồn kho gốc</div>
+            </div>
+          </div>
+          <div class="table-wrap" id="tblBi02Low15"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 03: BI03 PURCHASING & PO ==================== -->
+      <section id="sec-bi03" class="page-section hidden">
+        <div class="kpi-grid" id="bi03Kpis"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Phân bố thời gian chờ giao hàng (Lead Time 3–14 ngày)</div>
+                <div class="card-sub">Trên 2.372.474 dòng nhận hàng thực tế (phân bố đối xứng quanh 7–8 ngày)</div>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chBi03LT"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Top Nhà cung cấp theo giá trị nhập &amp; thời gian giao hàng</div>
+                <div class="card-sub">Bấm vào nhà cung cấp để lọc danh sách đơn PO bên dưới (bấm lại để bỏ lọc)</div>
+              </div>
+              <button class="btn btn-sm hidden" id="btnClearVendor">Bỏ lọc NCC</button>
+            </div>
+            <div class="table-wrap" id="tblBi03Vendors"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Đối chiếu chứng từ cấp đơn mua hàng (5.543 đơn PO — Cước Freight tính đúng 1 lần/PO)</div>
+              <div class="card-sub">Bấm vào bất kỳ mã đơn PO nào để mở Drill-through DT02 truy vấn từng dòng nhận kho từ SQL Server</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <input type="text" id="inpSearchPo" placeholder="Tìm mã PO (VD: 12311)..." style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12.5px;" />
+              <div class="pill-bar" id="bi03StatusBar">
+                <button class="pill-tab active" data-status="all">Tất cả (5.543)</button>
+                <button class="pill-tab" data-status="MISMATCH_OBSERVED_CAUSE_UNKNOWN">Đơn lệch (1.336)</button>
+                <button class="pill-tab" data-status="MATCHED_CODE_AMOUNT">Đơn khớp (4.207)</button>
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap" id="tblBi03PO"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 04: BI04 OPTIMIZATION ==================== -->
+      <section id="sec-bi04" class="page-section hidden">
+        <div class="whatif-bar">
+          <div class="slider-group">
+            <label><span>Chu kỳ xem xét đặt hàng (R)</span><span id="lblR">7 ngày</span></label>
+            <input type="range" id="rngR" min="0" max="30" value="7" step="1" />
+          </div>
+          <div class="slider-group">
+            <label><span>Lượng dự phòng thêm (b)</span><span id="lblB">0 đơn vị</span></label>
+            <input type="range" id="rngB" min="0" max="20" value="0" step="1" />
+          </div>
+          <div>
+            <div style="font-size:12.5px;font-weight:800;color:#4C1D95;margin-bottom:6px;">Lọc theo Phân nhóm Pareto ABC động</div>
+            <div class="pill-bar" id="bi04AbcBar">
+              <button class="pill-tab active" data-abc="ALL">Tất cả</button>
+              <button class="pill-tab" data-abc="A">Nhóm A (80%)</button>
+              <button class="pill-tab" data-abc="B">Nhóm B (15%)</button>
+              <button class="pill-tab" data-abc="C">Nhóm C (5%)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="bi04Kpis"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Phân nhóm doanh thu Pareto ABC (tính động theo bộ lọc)</div>
+                <div class="card-sub">Tự động xếp hạng lại tỷ trọng 80% / 15% / 5% khi đổi cửa hàng hoặc phân loại</div>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chBi04Pareto"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Độ nhạy lượng bổ sung mô phỏng theo Chu kỳ xem xét R (0–30 ngày)</div>
+                <div class="card-sub">Cơ sở lượng hóa trực quan cho kịch bản kế hoạch nhập hàng (không phải mô hình EOQ)</div>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chBi04Sens"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Phân tầng 219.501 cặp Cửa hàng – Mặt hàng theo số ngày dự trữ</div>
+                <div class="card-sub">Phát hiện đồng thời vùng dự trữ dài (&gt;90 ngày) và vùng mỏng tồn (&lt;15 ngày)</div>
+              </div>
+            </div>
+            <div class="chart-wrap sm"><canvas id="chBi04Cover"></canvas></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Drill-down Cây Sản phẩm (Phân loại → Nhóm dung tích → Mặt hàng)</div>
+                <div class="card-sub">Nhấp trực tiếp vào từng cột để khoan sâu xuống nhóm dung tích và mã mặt hàng</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span class="breadcrumb" id="bi04Breadcrumb">Cấp 1: Phân loại</span>
+                <button class="btn btn-sm hidden" id="btnBi04DrillUp">▲ Lên cấp trên</button>
+              </div>
+            </div>
+            <div class="chart-wrap sm"><canvas id="chBi04Drill"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Danh sách ưu tiên bổ sung hàng (Ưu tiên Nhóm A · Bấm dòng để mở Drill-through DT01)</div>
+              <div class="card-sub">Công thức mô phỏng: Q_bổ_sung = max(0, r_90d × (LeadTime + R) + b − Tồn_hiện_có)</div>
+            </div>
+          </div>
+          <div class="table-wrap" id="tblBi04Priority"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE LIVE: REAL-TIME STREAM & SQL SYNC ==================== -->
+      <section id="sec-live" class="page-section hidden">
+        <div class="kpi-grid cols-4" id="liveKpis"></div>
+
+        <div class="grid-12">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">1. Đẩy giao dịch trực tiếp vào SQL Server (Mô phỏng máy POS / Kho WMS)</div>
+                <div class="card-sub">Mỗi lần gửi sẽ thực thi lệnh INSERT thật vào bảng [web].[Live_Event_Stream] trên localhost\InventoryDW</div>
+              </div>
+            </div>
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="inType">Loại giao dịch</label>
+                <select id="inType">
+                  <option value="SALE">Bán lẻ tại quầy (SALE — Giảm tồn kho)</option>
+                  <option value="RECEIPT">Nhập hàng về kho (RECEIPT — Tăng tồn kho)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="inStore">Cửa hàng phát sinh</label>
+                <select id="inStore"></select>
+              </div>
+              <div class="form-field">
+                <label for="inBrand">Mặt hàng (Top 40 chủ lực)</label>
+                <select id="inBrand"></select>
+              </div>
+              <div class="form-field">
+                <label for="inQty">Số lượng (chai/đơn vị)</label>
+                <input type="number" id="inQty" value="60" min="1" max="50000" />
+              </div>
+              <div class="form-field">
+                <label for="inPrice">Đơn giá (để trống = giá chuẩn SP)</label>
+                <input type="number" id="inPrice" step="0.01" placeholder="Tự động theo mặt hàng" />
+              </div>
+              <div class="form-field">
+                <label for="inNote">Ghi chú nguồn</label>
+                <input type="text" id="inNote" value="Demo cập nhật trực tiếp trước lớp" />
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">
+              <button class="btn btn-primary" id="btnSendLive">⚡ Ghi giao dịch vào SQL Server ngay</button>
+              <button class="btn btn-emerald" id="btnToggleStreamPage">▶ Bật luồng tự động (3 giây/giao dịch)</button>
+              <button class="btn btn-danger" id="btnResetLivePage">↺ Hoàn tác sạch về dữ liệu gốc 2016</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">2. Demo trực tiếp từ SSMS 22 hoặc Terminal CLI</div>
+                <div class="card-sub">Giảng viên hoặc nhóm có thể chạy trực tiếp 1 trong 2 lệnh dưới — Web tự nhảy sau 1,5 giây!</div>
+              </div>
+            </div>
+            <div style="font-size:12px;font-weight:800;color:var(--navy);">Cách A — Gõ trực tiếp câu lệnh SQL trong SSMS 22 (InventoryDW):</div>
+            <div class="code-box">INSERT INTO web.Live_Event_Stream
+  (EventType, StoreCode, BrandCode, Quantity, UnitPrice, Dollars, SourceTag, NoteText)
+VALUES
+  ('SALE', 76, 1233, 120, 29.99, 3598.80, 'SSMS_DEMO', N'Bán thử từ SSMS 22');</div>
+            <div style="font-size:12px;font-weight:800;color:var(--navy);">Cách B — Chạy script Python bắn 5 giao dịch liên tiếp:</div>
+            <div class="code-box">python Inventory_Project/web_portal/push_live_event.py --burst 5 --interval 2</div>
+            <div style="font-size:12px;font-weight:800;color:var(--navy);">Cách C — Kết nối Web Public này về máy chủ SQL Server Live (Cloudflare Tunnel):</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" id="inpLiveApiUrl" placeholder="Dán https://xxxx.trycloudflare.com để chuyển sang Live SQL Server" style="flex:1;min-width:200px;padding:7px 10px;border:1px solid #CBD5E1;border-radius:8px;font-size:12px;" />
+              <button class="btn btn-primary btn-sm" id="btnConnectLiveApi">Kết nối API Live</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Nhật ký luồng giao dịch sống đã ghi nhận trong SQL Server ([web].[Live_Event_Stream])</div>
+              <div class="card-sub">Tự động cập nhật real-time qua Server-Sent Events (/api/stream) — Bảo toàn 100% các bảng gốc [dw].* và [mart].*</div>
+            </div>
+          </div>
+          <div class="table-wrap" id="tblLiveFeed"></div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE PBI: HƯỚNG 1 POWER BI CLOUD EMBED & GATEWAY ==================== -->
+      <section id="sec-pbi" class="page-section hidden">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Nhúng trực tiếp Báo cáo Power BI Service (app.powerbi.com) lên Website</div>
+              <div class="card-sub">Dán đường link Embed (hoặc nguyên thẻ &lt;iframe&gt;) từ Power BI Service → Tệp → Nhúng báo cáo (Publish to Web / Website or portal)</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <a id="lnkOpenPbiTab" href="https://app.powerbi.com/groups/me/reports/2cc1dee6-8a77-44f6-89a5-f5a15bb4db18" target="_blank" class="btn btn-sm">↗ Mở trên app.powerbi.com</a>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <input type="text" id="inpPbiUrl" placeholder="Dán link https://app.powerbi.com/view?r=... hoặc https://app.powerbi.com/reportEmbed?reportId=... (hoặc nguyên mã <iframe>)" style="flex:1;min-width:280px;padding:10px 12px;border:1px solid #CBD5E1;border-radius:9px;font-size:13px;" />
+            <button class="btn btn-primary" id="btnSavePbiUrl">💾 Lưu &amp; Hiển thị khung Power BI</button>
+          </div>
+
+          <div class="pbi-iframe-shell" id="pbiFrameShell">
+            <div id="pbiPlaceholder" style="color:#E2E8F0;padding:42px 32px;display:flex;flex-direction:column;gap:14px;height:100%;justify-content:center;align-items:center;text-align:center;">
+              <div style="font-size:40px;">📊</div>
+              <div style="font-size:19px;font-weight:800;color:#fff;">Sẵn sàng nhúng khung Power BI tương tác trực tiếp tại đây</div>
+              <div style="max-width:680px;font-size:13.5px;color:#CBD5E1;line-height:1.6;">
+                Trên <strong>app.powerbi.com</strong>, mở báo cáo <code>Inventory_DW_BI_Visual_v3_Final</code> → chọn <strong>Tệp (File) → Nhúng báo cáo (Embed report)</strong> → chọn <strong>Xuất bản lên web (công khai)</strong> <em>(hoặc Trang web hoặc cổng thông tin)</em>, copy đường dẫn <code>src="..."</code> dán vào ô phía trên rồi bấm <strong>Lưu</strong>. URL sẽ được lưu thẳng vào SQL Server <code>web.Portal_Config</code>.
+              </div>
+            </div>
+            <iframe id="pbiIframe" class="hidden" allowfullscreen="true" title="Power BI Embedded Report"></iframe>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Kiến trúc tự động cập nhật dữ liệu lên Power BI Cloud (On-premises Data Gateway)</div>
+                <div class="card-sub">Kết hợp hoàn chỉnh Hướng 1 (Power BI Cloud) + Hướng 2 (Web Portal nối thẳng SQL Server)</div>
+              </div>
+            </div>
+            <div style="font-size:13px;line-height:1.7;color:#334155;">
+              <div><strong>Bước 1 — Cài On-premises Data Gateway (miễn phí của Microsoft)</strong> ngay trên máy chạy <code>localhost\InventoryDW</code> và đăng nhập tài khoản <code>@sis.hust.edu.vn</code>.</div>
+              <div><strong>Bước 2 — Gắn kết nối SQL Server:</strong> Trên <code>app.powerbi.com → Thiết đặt mô hình ngữ nghĩa → Kết nối cổng</code>, ánh xạ nguồn <code>localhost / InventoryDW</code> qua Gateway vừa cài.</div>
+              <div><strong>Bước 3 — Tự động làm mới liên tục:</strong> Bật <strong>Làm mới theo lịch trình (Scheduled Refresh)</strong> hoặc gọi script sẵn có <code>Inventory_Project/web_portal/trigger_pbi_refresh.py</code> ngay cuối mỗi phiên ETL Python.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Đưa Web Portal ra đường link công khai HTTPS (Public URL)</div>
+                <div class="card-sub">Sử dụng Cloudflare Tunnel (cloudflared) đã cài sẵn trên máy — không cần cấu hình modem/IP tĩnh</div>
+              </div>
+            </div>
+            <div class="code-box"># Chạy 1 lệnh duy nhất để mở đồng thời Web Portal + Link HTTPS công khai:
+powershell -ExecutionPolicy Bypass -File Inventory_Project/web_portal/start_portal.ps1
+
+# Hoặc chạy riêng tunnel trỏ tới cổng 8050:
+cloudflared tunnel --url http://localhost:8050</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== DRILL-THROUGH DRAWER (DT01 & DT02) ==================== -->
+  <div class="drawer-backdrop" id="drawerBackdrop">
+    <div class="drawer">
+      <div class="drawer-header">
+        <div>
+          <div style="font-size:11px;font-weight:800;color:var(--violet);text-transform:uppercase;" id="drawerTag">DRILL-THROUGH</div>
+          <h2 id="drawerTitle" style="font-size:18px;font-weight:900;color:var(--navy);margin-top:2px;">Chi tiết</h2>
+        </div>
+        <button class="btn btn-sm" id="btnCloseDrawer">✕ Đóng lại</button>
+      </div>
+      <div id="drawerBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
