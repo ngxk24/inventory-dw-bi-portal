@@ -47,6 +47,7 @@ const PAGE_META = {
   bi04: ["Kế hoạch bổ sung hàng (BI04)", "Phân nhóm Pareto ABC động, Drill-down cây sản phẩm và mô phỏng lượng nhập theo tham số R, b"],
   live: ["Luồng cập nhật dữ liệu liên tục (SQL Server Real-Time)", "Ghi giao dịch trực tiếp vào [web].[Live_Event_Stream] và quan sát toàn bộ Dashboard tự động nhảy số"],
   pbi: ["Power BI Cloud Embed & On-premises Data Gateway", "Nhúng trực tiếp báo cáo từ app.powerbi.com lên Website và tự động làm mới định kỳ từ SQL Server"],
+  extensions: ["Mở rộng thực nghiệm: Khai phá dữ liệu & Data Lakehouse Parquet", "100% kết quả chạy thật (K-Means 78 CH · XGBoost 219.501 cặp · Medallion Parquet 15,65M dòng · DAG 6 tác vụ)"],
 };
 
 // -------------------- FORMATTERS --------------------
@@ -359,6 +360,9 @@ function cloudCompute(path, params = {}) {
     const poHdr = sn.bi03.po_table.find(p => p.po_number === poNum) || sn.bi03.po_table[0];
     const lines = sn.dt02_samples[String(poNum)] || sn.dt02_samples[Object.keys(sn.dt02_samples)[0]] || [];
     return { po: poHdr, lines };
+  }
+  if (path === "/api/extensions") {
+    return sn.extensions || { datamining: null, lakehouse: null };
   }
   return {};
 }
@@ -1085,6 +1089,124 @@ window.openDT02 = async function (poNumber) {
   `;
 };
 
+async function renderExtensions() {
+  const data = await apiGet("/api/extensions");
+  const dm = data?.datamining;
+  const lh = data?.lakehouse;
+  if (!dm || !lh) {
+    document.getElementById("extKpis").innerHTML = `<div class="kpi-card"><div class="kpi-label">Chưa có dữ liệu mở rộng</div><div class="kpi-sub">Chạy run_datamining.py và pipeline_dag_orchestrator.py trước.</div></div>`;
+    return;
+  }
+  const km = dm.kmeans_78_stores;
+  const ml = dm.stockout_risk_ml;
+  const bestM = ml.models[0];
+  const st = lh.storage;
+  const bm0 = lh.olap_benchmarks[0];
+  const al = lh.alerts;
+
+  document.getElementById("extKpis").innerHTML = `
+    <div class="kpi-card emerald"><div class="kpi-label">K-Means (78 CH đủ năm)</div><div class="kpi-value">k = 3</div><div class="kpi-sub">Silhouette = ${km.k3_metrics.Silhouette_Score} · DB = ${km.k3_metrics.Davies_Bouldin_Index}</div></div>
+    <div class="kpi-card"><div class="kpi-label">XGBoost Dự báo mỏng tồn</div><div class="kpi-value">${bestM.Test_ROC_AUC.toFixed(3)} AUC</div><div class="kpi-sub">Top-5% trúng ${ml.actionable_lift.top5_precision_pct}% (Lift ${ml.actionable_lift.top5_lift}x)</div></div>
+    <div class="kpi-card teal"><div class="kpi-label">Nén Lakehouse Parquet</div><div class="kpi-value">-${st.silver_saved_pct}%</div><div class="kpi-sub">${fmtNum(st.csv_total_mb, 1)} MB CSV → ${fmtNum(st.silver_total_mb, 1)} MB Silver</div></div>
+    <div class="kpi-card amber"><div class="kpi-label">Tăng tốc OLAP DuckDB</div><div class="kpi-value">${bm0.speedup_gold_x}x</div><div class="kpi-sub">Gold ${bm0.gold_parquet_ms} ms vs CSV ${bm0.csv_scan_ms} ms</div></div>
+    <div class="kpi-card coral"><div class="kpi-label">Cảnh báo Nhóm A (≥85%)</div><div class="kpi-value">${fmtNum(al.critical_nhom_A_stockout.count)}</div><div class="kpi-sub">Trúng thực tế 31/12: ${al.critical_nhom_A_stockout.actual_hit_rate_dec31_pct}%</div></div>
+  `;
+
+  document.getElementById("extKmeansSub").textContent = `k = 3 đạt Silhouette cực đại ${km.k3_metrics.Silhouette_Score} (Davies-Bouldin = ${km.k3_metrics.Davies_Bouldin_Index}) — chạy trong ${km.elapsed_sec}s`;
+  const cColors = { 1: "rgba(22,163,74,0.75)", 2: "rgba(37,99,235,0.72)", 3: "rgba(220,38,38,0.75)" };
+  makeChart("chExtKmeans", {
+    type: "bubble",
+    data: {
+      datasets: [1, 2, 3].map(cid => {
+        const meta = km.clusters.find(c => c.ClusterId === cid);
+        return {
+          label: `${meta.ClusterName} (${meta.StoreCount} CH)`,
+          data: km.points.filter(p => p.ClusterId === cid).map(p => ({ x: p.Turnover, y: p.Over90Pct, r: 4.5 + Math.sqrt(p.RevM) * 2.2, store: p.StoreCode, rev: p.RevM })),
+          backgroundColor: cColors[cid],
+        };
+      }),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { title: { display: true, text: "Vòng quay tồn kho 2016 (lần/năm)" } },
+        y: { title: { display: true, text: "Tỷ lệ cặp dự trữ dài >90 ngày (%)" } },
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const pt = ctx.raw;
+              return `CH #${pt.store}: Vòng quay ${pt.x.toFixed(2)}x · >90d: ${pt.y.toFixed(1)}% · DT: ${pt.rev.toFixed(2)}M`;
+            },
+          },
+        },
+      },
+    },
+  });
+
+  document.getElementById("tblExtKmeans").innerHTML = `
+    <table>
+      <thead><tr><th>Cụm cửa hàng</th><th class="num">Số CH</th><th class="num">DT TB</th><th class="num">Vòng quay</th><th class="num">&gt;90d</th><th>Chính sách tồn kho</th></tr></thead>
+      <tbody>
+        ${km.clusters.map(c => `<tr><td><strong>${esc(c.ClusterName)}</strong></td><td class="num">${c.StoreCount}</td><td class="num">${c.AvgRevM.toFixed(2)}M</td><td class="num">${c.AvgTurnover.toFixed(2)}x</td><td class="num">${c.AvgOver90Pct.toFixed(1)}%</td><td>${esc(c.RecommendedPolicy)}</td></tr>`).join("")}
+      </tbody>
+    </table>`;
+
+  document.getElementById("tblExtModels").innerHTML = `
+    <table>
+      <thead><tr><th>Mô hình (Cutoff ≤30/11)</th><th class="num">CV5 AUC</th><th class="num">Test AUC</th><th class="num">PR-AUC</th><th class="num">F1</th><th class="num">Prec</th><th class="num">Rec</th></tr></thead>
+      <tbody>
+        ${ml.models.map((m, i) => `<tr style="${i === 0 ? "background:#F5F3FF" : ""}"><td><strong>${esc(m.Model)}</strong></td><td class="num">${m.CV5_ROC_AUC.toFixed(4)}</td><td class="num" style="color:var(--violet);font-weight:900;">${m.Test_ROC_AUC.toFixed(4)}</td><td class="num">${m.Test_PR_AUC.toFixed(4)}</td><td class="num">${m.Test_F1.toFixed(4)}</td><td class="num">${m.Test_Precision.toFixed(4)}</td><td class="num">${m.Test_Recall.toFixed(4)}</td></tr>`).join("")}
+      </tbody>
+    </table>`;
+
+  const topFi = ml.top_features.slice(0, 6);
+  makeChart("chExtFeatImp", {
+    type: "bar",
+    data: {
+      labels: topFi.map(f => f.Feature_VI),
+      datasets: [{ label: "Tỷ trọng quan trọng XGBoost (%)", data: topFi.map(f => +(f.XGBoost_Importance * 100).toFixed(1)), backgroundColor: "#6C45D9", borderRadius: 6 }],
+    },
+    options: { indexAxis: "y", responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+  });
+
+  makeChart("chExtLakehouse", {
+    type: "bar",
+    data: {
+      labels: ["CSV gốc (6 tệp)", "Bronze Parquet", "Silver Parquet", "Gold + ML Store"],
+      datasets: [{ label: "Dung lượng đĩa (MB)", data: [st.csv_total_mb, st.bronze_total_mb, st.silver_total_mb, st.gold_total_mb], backgroundColor: ["#64748B", "#D97706", "#2563EB", "#0F766E"], borderRadius: 6 }],
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+  });
+
+  document.getElementById("tblExtBench").innerHTML = `
+    <table>
+      <thead><tr><th>Truy vấn OLAP DuckDB</th><th class="num">CSV gốc</th><th class="num">Silver PQ</th><th class="num">Gold PQ</th><th class="num">Tăng tốc</th></tr></thead>
+      <tbody>
+        ${lh.olap_benchmarks.map(b => `<tr><td>${esc(b.query)}</td><td class="num">${b.csv_scan_ms} ms</td><td class="num">${b.silver_parquet_ms} ms</td><td class="num" style="color:var(--emerald);font-weight:900;">${b.gold_parquet_ms} ms</td><td class="num"><span class="tag tag-ok">${b.speedup_gold_x}x</span></td></tr>`).join("")}
+      </tbody>
+    </table>`;
+
+  document.getElementById("extDagSub").textContent = `Phiên chạy gần nhất: ${lh.run_id} · Hoàn tất trọn 6 tác vụ trên 15,65 triệu dòng trong ${lh.total_dag_sec} giây`;
+  document.getElementById("tblExtDag").innerHTML = `
+    <table>
+      <thead><tr><th>Tác vụ DAG</th><th>Trạng thái</th><th class="num">Số dòng</th><th class="num">Thời gian</th><th>Kết quả đo thực tế</th></tr></thead>
+      <tbody>
+        ${lh.dag_tasks.map(t => `<tr><td><code>${esc(t.task_id)}</code></td><td><span class="tag tag-ok">${t.status}</span></td><td class="num">${fmtNum(t.rows_processed)}</td><td class="num">${t.duration_sec}s</td><td>${esc(t.detail)}</td></tr>`).join("")}
+      </tbody>
+    </table>`;
+
+  const topAl = al.critical_nhom_A_stockout.top5 || [];
+  document.getElementById("tblExtAlerts").innerHTML = `
+    <table>
+      <thead><tr><th>Cửa hàng</th><th>Cụm K-Means</th><th>Mặt hàng (Nhóm A)</th><th class="num">Tồn 30/11</th><th class="num">Bán T11</th><th class="num">Đủ bán 30/11</th><th class="num">Xác suất rủi ro</th><th>Thực tế 31/12</th></tr></thead>
+      <tbody>
+        ${topAl.map(a => `<tr class="clickable" onclick="openDT01(${a.StoreCode}, ${a.BrandCode})"><td><strong>${esc(a.StoreLabel)}</strong></td><td>${esc(a.StoreCluster)}</td><td>#${a.BrandCode} ${esc(a.ProductDisplayName)}</td><td class="num">${fmtNum(a.BookStock_Nov30)}</td><td class="num">${fmtNum(a.SalesQty_Nov)}</td><td class="num">${a.EstCoverDays_Nov30}d</td><td class="num" style="color:var(--coral);font-weight:900;">${a.RiskProbPct}%</td><td>${a.ActualLowCover_Dec31 ? '<span class="tag tag-bad">Đúng mỏng tồn</span>' : '<span class="tag tag-ok">An toàn</span>'}</td></tr>`).join("")}
+      </tbody>
+    </table>`;
+}
+
 async function refreshCurrentPage(flash = false) {
   try {
     if (state.page === "overview") await renderOverview(flash);
@@ -1092,6 +1214,7 @@ async function refreshCurrentPage(flash = false) {
     else if (state.page === "bi02") await renderBI02(flash);
     else if (state.page === "bi03") await renderBI03(flash);
     else if (state.page === "bi04") await renderBI04(flash);
+    else if (state.page === "extensions") await renderExtensions();
     else if (state.page === "live") {
       const h = await apiGet("/api/health");
       renderLivePage(h.live);
