@@ -1202,7 +1202,7 @@ async function renderExtensions() {
     <table>
       <thead><tr><th>Cửa hàng</th><th>Cụm K-Means</th><th>Mặt hàng (Nhóm A)</th><th class="num">Tồn 30/11</th><th class="num">Bán T11</th><th class="num">Đủ bán 30/11</th><th class="num">Xác suất rủi ro</th><th>Thực tế 31/12</th></tr></thead>
       <tbody>
-        ${topAl.map(a => `<tr class="clickable" onclick="openDT01(${a.StoreCode}, ${a.BrandCode})"><td><strong>${esc(a.StoreLabel)}</strong></td><td>${esc(a.StoreCluster)}</td><td>#${a.BrandCode} ${esc(a.ProductDisplayName)}</td><td class="num">${fmtNum(a.BookStock_Nov30)}</td><td class="num">${fmtNum(a.SalesQty_Nov)}</td><td class="num">${a.EstCoverDays_Nov30}d</td><td class="num" style="color:var(--coral);font-weight:900;">${a.RiskProbPct}%</td><td>${a.ActualLowCover_Dec31 ? '<span class="tag tag-bad">Đúng mỏng tồn</span>' : '<span class="tag tag-ok">An toàn</span>'}</td></tr>`).join("")}
+        ${topAl.map(a => `<tr class="clickable" onclick="openDT01(${a.StoreCode}, ${a.BrandCode})"><td><strong>${esc(a.StoreLabel)}</strong></td><td>${esc(a.StoreCluster)}</td><td>#${a.BrandCode} ${esc(a.ProductDisplayName)}</td><td class="num">${fmtNum(a.BookStock_Nov30)}</td><td class="num">${fmtNum(a.SalesQty_Nov)}</td><td class="num">${fmtNum(a.EstCoverDays_Nov30, 1)}d</td><td class="num" style="color:var(--coral);font-weight:900;">${fmtNum(a.RiskProbPct, 1)}%</td><td>${a.ActualLowCover_Dec31 ? '<span class="tag tag-bad">Đúng mỏng tồn</span>' : '<span class="tag tag-ok">An toàn</span>'}</td></tr>`).join("")}
       </tbody>
     </table>`;
 }
