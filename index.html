@@ -41,7 +41,7 @@
       </button>
     </nav>
 
-    <div class="nav-group-label">Web Cloud &amp; Cập nhật liên tục</div>
+    <div class="nav-group-label">Web Cloud &amp; Mở rộng thực nghiệm</div>
     <nav class="nav-list">
       <button class="nav-btn" data-page="live">
         <span>Luồng cập nhật Live</span>
@@ -50,6 +50,10 @@
       <button class="nav-btn" data-page="pbi">
         <span>Power BI Cloud &amp; Gateway</span>
         <span class="nav-pill">Embed</span>
+      </button>
+      <button class="nav-btn" data-page="extensions">
+        <span>Mở rộng: ML &amp; Lakehouse</span>
+        <span class="nav-pill">Real</span>
       </button>
     </nav>
 
@@ -528,6 +532,68 @@ powershell -ExecutionPolicy Bypass -File Inventory_Project/web_portal/start_port
 # Hoặc chạy riêng tunnel trỏ tới cổng 8050:
 cloudflared tunnel --url http://localhost:8050</div>
           </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE EXTENSIONS: 2 HƯỚNG MỞ RỘNG CHẠY THẬT ==================== -->
+      <section id="sec-extensions" class="page-section hidden">
+        <div class="kpi-grid" id="extKpis"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Hướng 1A · Phân cụm K-Means (k = 3) trên 78 Cửa hàng bán đủ năm</div>
+                <div class="card-sub" id="extKmeansSub">Chạy thật bằng scikit-learn trên InventoryDW — Silhouette cực đại tại k = 3</div>
+              </div>
+            </div>
+            <div class="chart-wrap"><canvas id="chExtKmeans"></canvas></div>
+            <div class="table-wrap" id="tblExtKmeans" style="margin-top:12px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Hướng 1B · Dự báo sớm rủi ro mỏng tồn cuối năm (Mốc cắt ≤ 30/11/2016)</div>
+                <div class="card-sub">So sánh 3 mô hình chạy thật trên 219.501 cặp (Zero Data Leakage · 5-Fold CV + Holdout 20%)</div>
+              </div>
+            </div>
+            <div class="table-wrap" id="tblExtModels"></div>
+            <div class="chart-wrap sm" style="margin-top:12px;"><canvas id="chExtFeatImp"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Hướng 2A · Mini Data Lakehouse Medallion (Bronze → Silver → Gold Parquet)</div>
+                <div class="card-sub">Đo thực tế bằng DuckDB 2.0 + Apache Parquet (ZSTD) trên 15,65 triệu dòng (2,06 GB CSV gốc)</div>
+              </div>
+            </div>
+            <div class="chart-wrap sm"><canvas id="chExtLakehouse"></canvas></div>
+            <div class="table-wrap" id="tblExtBench" style="margin-top:12px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">Hướng 2B · Nhật ký chạy DAG Pipeline 6 tác vụ &amp; Cổng DQ Gate</div>
+                <div class="card-sub" id="extDagSub">Tự động nạp → làm sạch → kiểm định SumDelta = 0 → dựng Gold → đồng bộ ML → sinh cảnh báo</div>
+              </div>
+            </div>
+            <div class="table-wrap" id="tblExtDag"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Động cơ Cảnh báo chủ động từ tầng Gold (Top cảnh báo ưu tiên Nhóm A rủi ro mỏng tồn ≥ 85%)</div>
+              <div class="card-sub">Trích xuất trực tiếp từ <code>outputs/mo_rong/02_data_lakehouse_pipeline/alerts/alerts_01_CRITICAL_nhom_A_stockout_risk.csv</code></div>
+            </div>
+          </div>
+          <div class="table-wrap" id="tblExtAlerts"></div>
         </div>
       </section>
     </main>
